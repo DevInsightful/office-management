@@ -5,7 +5,7 @@ import { OrderCopyButton } from "@/app/dashboard/order-copy-button";
 import { PendingSubmitButton } from "@/app/pending-controls";
 import { ActionLink, MetricCard, ModalFrame, PageIntro, currency } from "@/app/ui";
 import { requireUser } from "@/lib/auth";
-import { getOrdersData } from "@/lib/orders";
+import { getOrderProcessors, getOrdersData } from "@/lib/orders";
 import { OrdersFiltersClient } from "@/app/dashboard/orders-filters-client";
 import { getQuickDateRange, isValidDate, isValidDateRange, type QuickDatePreset } from "@/lib/quick-date-range";
 import { getOrdersFilterKey } from "@/lib/orders-filter-key";
@@ -37,6 +37,7 @@ export default async function OrdersPage({
   const data = await getOrdersData(user, dateRange, dateField);
   const canManageStatus = user.role !== "employee";
   await ensureDb();
+  const processors = canManageStatus ? await getOrderProcessors() : [];
   const suppliers = canManageStatus ? await sql<{ id: number; name: string }[]>`select id, name from suppliers order by name` : [];
   const modal = params?.modal;
   const selectedOrderId = Number(params?.order ?? 0);
@@ -84,7 +85,7 @@ export default async function OrdersPage({
           </section>
 
           <div className="mt-4">
-            <OrdersTableClient orders={data.orders} canManageStatus={canManageStatus} currencyCode={data.currency} />
+            <OrdersTableClient orders={data.orders} canManageStatus={canManageStatus} currencyCode={data.currency} processors={processors} />
           </div>
       </OrdersFiltersClient>
 
@@ -144,13 +145,13 @@ export default async function OrdersPage({
               <p><span className="font-semibold text-slate-900">Total:</span> {currency(selectedOrder.total, data.currency)}</p>
               <p><span className="font-semibold text-slate-900">Payment Method:</span> {selectedOrder.paymentMethod}</p>
               <p><span className="font-semibold text-slate-900">Status:</span> {selectedOrder.status}</p>
+              {canManageStatus ? <p><span className="font-semibold text-slate-900">Processed By:</span> {selectedOrder.processedByName || "-"}</p> : null}
               {canManageStatus ? <p><span className="font-semibold text-slate-900">Commission:</span> {currency(selectedOrder.commissionAmount, data.currency)}</p> : null}
               {canManageStatus ? <>
                 <p><span className="font-semibold text-slate-900">Vendor:</span> {selectedOrder.supplierName || "-"}</p>
                 <p><span className="font-semibold text-slate-900">Vendor Cost (calculated):</span> {selectedOrder.profit === null ? "—" : currency(selectedOrder.vendorCost, data.currency)}</p>
                 <p><span className="font-semibold text-slate-900">Profit:</span> <span className={selectedOrder.profitReceived ? "font-semibold text-emerald-700" : selectedOrder.profit !== null ? "font-semibold text-rose-700" : "text-amber-700"}>{selectedOrder.status === "delivered" && selectedOrder.profit === null ? "Delivered but profit not added" : selectedOrder.profit === null ? "—" : currency(selectedOrder.profit, data.currency)}</span></p>
               </> : null}
-              <p><span className="font-semibold text-slate-900">Notes:</span> {selectedOrder.notes || "-"}</p>
               <p><span className="font-semibold text-slate-900">Notes:</span> {selectedOrder.notes || "-"}</p>
               <p><span className="font-semibold text-slate-900">Description:</span> {selectedOrder.description || "No extra description."}</p>
             </div>

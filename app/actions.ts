@@ -1008,6 +1008,54 @@ export async function createOrderAction(formData: FormData) {
   redirect("/dashboard/orders");
 }
 
+export async function createOrderProcessorAction(
+  name: string,
+): Promise<{ ok: true; processor: { id: number; name: string } } | { ok: false; error: string }> {
+  await requireAdmin();
+  await ensureDb();
+
+  const cleanName = String(name ?? "").trim().replace(/\s+/g, " ");
+  if (!cleanName) return { ok: false, error: "Name is required." };
+  if (cleanName.length > 80) return { ok: false, error: "Name must be 80 characters or fewer." };
+
+  const existing = await sql<{ id: number; name: string }[]>`
+    select id, name from order_processors where lower(name) = lower(${cleanName}) limit 1
+  `;
+  if (existing[0]) return { ok: true, processor: existing[0] };
+
+  const rows = await sql<{ id: number; name: string }[]>`
+    insert into order_processors (name) values (${cleanName})
+    on conflict ((lower(name))) do update set name = order_processors.name
+    returning id, name
+  `;
+
+  return { ok: true, processor: rows[0] };
+}
+
+export async function updateOrderProcessedByAction(
+  orderId: number,
+  processedById: number | null,
+): Promise<{ ok: boolean }> {
+  await requireAdmin();
+  await ensureDb();
+
+  const validOrderId = Number.isInteger(orderId) && orderId > 0;
+  const validProcessorId = processedById === null || (Number.isInteger(processedById) && processedById > 0);
+  if (!validOrderId || !validProcessorId) return { ok: false };
+
+  const rows = await sql<{ id: number }[]>`
+    update orders
+    set processed_by_id = ${processedById}, updated_at = now()
+    where id = ${orderId}
+      and (${processedById}::integer is null or exists (select 1 from order_processors where id = ${processedById}))
+    returning id
+  `;
+
+  revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/order-overview");
+  return { ok: rows.length > 0 };
+}
+
 export async function updateOrderStatusAction(formData: FormData) {
   await requireAdmin();
 

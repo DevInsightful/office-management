@@ -38,6 +38,8 @@ type OrderRow = {
   notes: string;
   supplier_id: number | null;
   supplier_name: string | null;
+  processed_by_id: number | null;
+  processed_by_name: string | null;
   vendor_cost: string;
   profit: string | null;
   profit_received: boolean;
@@ -85,6 +87,8 @@ export type OrdersData = {
     notes: string;
     supplierId: number | null;
     supplierName: string | null;
+    processedById: number | null;
+    processedByName: string | null;
     vendorCost: number;
     profit: number | null;
     profitReceived: boolean;
@@ -138,6 +142,8 @@ export async function getOrdersData(
             o.notes,
             o.supplier_id,
             s.name as supplier_name,
+            o.processed_by_id,
+            p.name as processed_by_name,
             o.vendor_cost::text,
             o.profit::text,
             o.profit_received,
@@ -150,6 +156,7 @@ export async function getOrdersData(
           from orders o
           join users u on u.id = o.csr_user_id
           left join suppliers s on s.id = o.supplier_id
+          left join order_processors p on p.id = o.processed_by_id
           where (${user.role !== "employee"} or o.csr_user_id = ${user.id})
             and (
               (
@@ -203,6 +210,8 @@ export async function getOrdersData(
     notes: row.notes,
     supplierId: user.role === "employee" ? null : row.supplier_id,
     supplierName: user.role === "employee" ? null : row.supplier_name,
+    processedById: user.role === "employee" ? null : row.processed_by_id,
+    processedByName: user.role === "employee" ? null : row.processed_by_name,
     vendorCost: user.role === "employee" || row.profit === null ? 0 : Number(row.total) - Number(row.profit),
     profit: user.role === "employee" ? 0 : row.profit === null ? null : Number(row.profit),
     profitReceived: user.role === "employee" ? false : row.profit_received,
@@ -234,4 +243,11 @@ export async function getOrdersData(
     },
     orders,
   };
+}
+
+export type OrderProcessor = { id: number; name: string };
+
+export async function getOrderProcessors(): Promise<OrderProcessor[]> {
+  await ensureDb();
+  return sql<OrderProcessor[]>`select id, name from order_processors order by lower(name)`;
 }

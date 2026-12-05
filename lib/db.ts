@@ -40,18 +40,18 @@ function waitForRetry(milliseconds: number) {
 async function runSqlQuery(strings: TemplateStringsArray, values: unknown[]) {
   // EAI_AGAIN means DNS did not answer in time, before a SQL statement can reach Neon.
   // Retrying only this error is safe for reads and writes alike.
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       return await (getSqlClient() as unknown as (
         template: TemplateStringsArray,
         ...parameters: unknown[]
       ) => Promise<unknown>)(strings, ...values);
     } catch (error) {
-      if (!isTransientDnsError(error) || attempt === 2) {
+      if (!isTransientDnsError(error) || attempt === 4) {
         throw error;
       }
 
-      await waitForRetry(150 * (attempt + 1));
+      await waitForRetry(250 * 2 ** attempt);
     }
   }
 }
@@ -353,6 +353,13 @@ async function bootstrap() {
     ) as category(name)
     on conflict (product_id, category) do nothing`;
   await sql`alter table orders add column if not exists supplier_id integer references suppliers(id) on delete set null`;
+  await sql`create table if not exists order_processors (
+    id serial primary key,
+    name text not null,
+    created_at timestamptz not null default now()
+  )`;
+  await sql`create unique index if not exists order_processors_name_lower_idx on order_processors (lower(name))`;
+  await sql`alter table orders add column if not exists processed_by_id integer references order_processors(id) on delete set null`;
   await sql`alter table orders add column if not exists notes text not null default ''`;
   await sql`alter table orders add column if not exists admin_notes text not null default ''`;
   await sql`

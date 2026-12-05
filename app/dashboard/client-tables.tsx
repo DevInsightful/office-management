@@ -16,10 +16,12 @@ import {
   stopTaskTimerAction,
   unassignFacebookIdAction,
   updateFacebookIdStatusAction,
+  updateOrderProcessedByAction,
   updateOrderStatusAction,
   updateTaskStatusAction,
 } from "@/app/actions";
 import { LiveTaskTimer } from "@/app/dashboard/live-task-timer";
+import { ProcessedBySelect } from "@/app/dashboard/processed-by-select";
 import { InlinePendingState, PendingSubmitButton } from "@/app/pending-controls";
 import { Badge, Field, MetricCard, Panel, PriorityBadge, currency, inputClass, primaryButton } from "@/app/ui";
 import { findCsvColumnIndex } from "@/lib/csv";
@@ -555,6 +557,8 @@ type OrderRow = {
   profit: number | null;
   profitReceived: boolean;
   status: string;
+  processedById?: number | null;
+  processedByName?: string | null;
   imageUrl: string;
   createdAt: string;
 };
@@ -563,16 +567,19 @@ export function OrdersTableClient({
   orders,
   canManageStatus,
   currencyCode,
+  processors = [],
   title = "All Orders",
   subtitle = "Order list with row click details and instant status updates for managers.",
 }: {
   orders: OrderRow[];
   canManageStatus: boolean;
   currencyCode: string;
+  processors?: { id: number; name: string }[];
   title?: React.ReactNode;
   subtitle?: string;
 }) {
   const router = useRouter();
+  const [processorOptions, setProcessorOptions] = useState(processors);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<"csrName" | "idName" | "customerName" | "bookingDate" | "deliveryDate" | "total" | "profit" | "status">("bookingDate");
   const [direction, setDirection] = useState<SortDirection>("desc");
@@ -594,6 +601,7 @@ export function OrdersTableClient({
           order.total,
           canManageStatus ? order.commissionAmount : null,
           order.status,
+          canManageStatus ? order.processedByName : null,
         ),
       )
       .sort((left, right) => {
@@ -654,8 +662,8 @@ export function OrdersTableClient({
         onChange={setSearch}
       />
       <Panel title={title} subtitle={subtitle}>
-        <div className="max-h-[70vh] max-w-full overflow-auto">
-          <table className="table-fixed min-w-[1240px] text-sm">
+        <div className="max-w-full overflow-x-auto">
+          <table className={`table-fixed text-sm ${canManageStatus ? "min-w-[1420px]" : "min-w-[1240px]"}`}>
             <thead className="sticky top-0 z-20 bg-white text-left text-slate-500 shadow-sm">
               <tr>
                 <th className="w-[9%] pb-3 pr-3 font-medium"><SortButton label="Booking" active={sort === "bookingDate"} direction={direction} onClick={() => toggleSort("bookingDate")} /></th>
@@ -667,6 +675,7 @@ export function OrdersTableClient({
                 <th className="w-[10%] pb-3 pr-3 font-medium"><SortButton label="Total" active={sort === "total"} direction={direction} onClick={() => toggleSort("total")} /></th>
                 {canManageStatus ? <th className="w-[10%] pb-3 pr-3 font-medium"><SortButton label="Profit" active={sort === "profit"} direction={direction} onClick={() => toggleSort("profit")} /></th> : null}
                 <th className="w-[12%] pb-3 pr-3 font-medium"><SortButton label="Status" active={sort === "status"} direction={direction} onClick={() => toggleSort("status")} /></th>
+                {canManageStatus ? <th className="w-[12%] pb-3 pr-3 font-medium">Processed By</th> : null}
                 <th className="w-[10%] pb-3 pr-3 font-medium">Created</th>
                 <th className="w-[8%] pb-3 pr-3 font-medium">Image</th>
                 <th className="w-[10%] pb-3 font-medium">Edit</th>
@@ -751,6 +760,22 @@ export function OrdersTableClient({
                       <Badge>{order.status}</Badge>
                     )}
                   </td>
+                  {canManageStatus ? (
+                    <td className="py-3 pr-3" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                      <ProcessedBySelect
+                        key={`${order.id}-${order.processedById ?? ""}`}
+                        compact
+                        options={processorOptions}
+                        defaultValue={order.processedById ?? null}
+                        onOptionsChange={setProcessorOptions}
+                        onSelect={async (processedById) => {
+                          const result = await updateOrderProcessedByAction(order.id, processedById);
+                          return result.ok;
+                        }}
+                        ariaLabel={`Processed by for order ${order.id}`}
+                      />
+                    </td>
+                  ) : null}
                   <td className="py-3 pr-3 text-slate-600">{formatOrderCreatedDate(order.createdAt)}</td>
                   <td className="py-3 pr-3">
                     <Link

@@ -1,7 +1,7 @@
 import { PageIntro } from "@/app/ui";
 import { OrderOverviewFilters } from "@/app/dashboard/order-overview/order-overview-filters";
 import { requireUser } from "@/lib/auth";
-import { getOrdersData } from "@/lib/orders";
+import { getOrderProcessors, getOrdersData } from "@/lib/orders";
 
 function dateInKarachi() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
@@ -23,6 +23,7 @@ function weekStart(date: string) {
 export default async function OrderOverviewPage() {
   const user = await requireUser();
   const { orders, currency } = await getOrdersData(user, undefined, "either");
+  const processors = user.role !== "employee" ? await getOrderProcessors() : [];
   const today = dateInKarachi();
   const yesterday = shiftDate(today, -1);
   const tomorrow = shiftDate(today, 1);
@@ -36,6 +37,7 @@ export default async function OrderOverviewPage() {
         orders={orders}
         currencyCode={currency}
         canManageStatus={user.role !== "employee"}
+        processors={processors}
         today={today}
         yesterday={yesterday}
         tomorrow={tomorrow}
