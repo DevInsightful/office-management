@@ -85,7 +85,7 @@ export default async function OrdersPage({
           </section>
 
           <div className="mt-4">
-            <OrdersTableClient orders={data.orders} canManageStatus={canManageStatus} currencyCode={data.currency} processors={processors} />
+            <OrdersTableClient orders={data.orders} canManageStatus={canManageStatus} currencyCode={data.currency} processors={processors} suppliers={suppliers} />
           </div>
       </OrdersFiltersClient>
 
@@ -148,7 +148,6 @@ export default async function OrdersPage({
               {canManageStatus ? <p><span className="font-semibold text-slate-900">Processed By:</span> {selectedOrder.processedByName || "-"}</p> : null}
               {canManageStatus ? <p><span className="font-semibold text-slate-900">Commission:</span> {currency(selectedOrder.commissionAmount, data.currency)}</p> : null}
               {canManageStatus ? <>
-                <p><span className="font-semibold text-slate-900">Vendor:</span> {selectedOrder.supplierName || "-"}</p>
                 <p><span className="font-semibold text-slate-900">Vendor Cost (calculated):</span> {selectedOrder.profit === null ? "—" : currency(selectedOrder.vendorCost, data.currency)}</p>
                 <p><span className="font-semibold text-slate-900">Profit:</span> <span className={selectedOrder.profitReceived ? "font-semibold text-emerald-700" : selectedOrder.profit !== null ? "font-semibold text-rose-700" : "text-amber-700"}>{selectedOrder.status === "delivered" && selectedOrder.profit === null ? "Delivered but profit not added" : selectedOrder.profit === null ? "—" : currency(selectedOrder.profit, data.currency)}</span></p>
               </> : null}
@@ -190,14 +189,8 @@ export default async function OrdersPage({
           {canManageStatus ? (
             <form action={updateOrderVendorFinanceAction} className="mt-4 rounded-3xl border border-amber-200 bg-amber-50/60 p-4">
               <input type="hidden" name="orderId" value={selectedOrder.id} />
-              <p className="mb-3 text-sm font-semibold text-slate-900">Supplier and order profit</p>
+              <p className="mb-3 text-sm font-semibold text-slate-900">Order profit</p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-sm font-medium text-slate-700">Supplier
-                  <select name="supplierId" defaultValue={selectedOrder.supplierId ?? ""} className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none">
-                    <option value="">No supplier selected</option>
-                    {suppliers.map((supplier: { id: number; name: string }) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-                  </select>
-                </label>
                 {selectedOrder.status === "delivered" ? <label className="text-sm font-medium text-slate-700">Profit
                   <input name="profit" type="number" min="0" step="0.01" defaultValue={selectedOrder.profit ?? ""} className="mt-2 w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none" />
                 </label> : <p className="self-center text-sm text-slate-600">Profit can be entered after this order is delivered.</p>}

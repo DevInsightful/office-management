@@ -1056,6 +1056,28 @@ export async function updateOrderProcessedByAction(
   return { ok: rows.length > 0 };
 }
 
+export async function updateOrderSupplierAction(formData: FormData) {
+  await requireAdmin();
+
+  const orderId = cleanNumber(formData.get("orderId"));
+  const rawSupplierId = cleanText(formData.get("supplierId"));
+  const supplierId = rawSupplierId ? Number(rawSupplierId) : null;
+
+  if (!orderId || (supplierId !== null && (!Number.isInteger(supplierId) || supplierId < 1))) {
+    redirect("/dashboard/orders?error=invalid_supplier");
+  }
+
+  await sql`
+    update orders
+    set supplier_id = ${supplierId}, updated_at = now()
+    where id = ${orderId}
+      and (${supplierId}::integer is null or exists (select 1 from suppliers where id = ${supplierId}))
+  `;
+
+  revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/order-overview");
+}
+
 export async function updateOrderStatusAction(formData: FormData) {
   await requireAdmin();
 
@@ -1149,12 +1171,10 @@ export async function updateOrderCommissionAction(formData: FormData) {
 export async function updateOrderVendorFinanceAction(formData: FormData) {
   await requireAdmin();
   const orderId = cleanNumber(formData.get("orderId"));
-  const rawSupplierId = cleanText(formData.get("supplierId"));
-  const supplierId = rawSupplierId ? Number(rawSupplierId) : null;
   const profitRaw = cleanText(formData.get("profit"));
   const profit = profitRaw ? Number(profitRaw) : null;
   const profitReceived = formData.getAll("profitReceived").includes("true");
-  if (!orderId || (rawSupplierId && (!Number.isInteger(supplierId) || Number(supplierId) < 1)) || (profit !== null && (!Number.isFinite(profit) || profit < 0))) {
+  if (!orderId || (profit !== null && (!Number.isFinite(profit) || profit < 0))) {
     redirect(`/dashboard/orders?modal=details&order=${orderId}&error=invalid_vendor_finance`);
   }
   const orderRows = await sql<{ status: string; total: string; existing_profit: string | null }[]>`select status, total::text, profit::text as existing_profit from orders where id=${orderId} limit 1`;
@@ -1170,7 +1190,6 @@ export async function updateOrderVendorFinanceAction(formData: FormData) {
   }
   await sql`
     update orders set
-      supplier_id = ${supplierId},
       profit = coalesce(${profit}, profit),
       profit_received = ${profitReceived},
       vendor_cost = case when ${profit}::numeric is null then vendor_cost else total - ${profit} end,

@@ -18,6 +18,7 @@ import {
   updateFacebookIdStatusAction,
   updateOrderProcessedByAction,
   updateOrderStatusAction,
+  updateOrderSupplierAction,
   updateTaskStatusAction,
 } from "@/app/actions";
 import { LiveTaskTimer } from "@/app/dashboard/live-task-timer";
@@ -557,6 +558,8 @@ type OrderRow = {
   profit: number | null;
   profitReceived: boolean;
   status: string;
+  supplierId?: number | null;
+  supplierName?: string | null;
   processedById?: number | null;
   processedByName?: string | null;
   imageUrl: string;
@@ -568,6 +571,7 @@ export function OrdersTableClient({
   canManageStatus,
   currencyCode,
   processors = [],
+  suppliers = [],
   title = "All Orders",
   subtitle = "Order list with row click details and instant status updates for managers.",
 }: {
@@ -575,13 +579,14 @@ export function OrdersTableClient({
   canManageStatus: boolean;
   currencyCode: string;
   processors?: { id: number; name: string }[];
+  suppliers?: { id: number; name: string }[];
   title?: React.ReactNode;
   subtitle?: string;
 }) {
   const router = useRouter();
   const [processorOptions, setProcessorOptions] = useState(processors);
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<"csrName" | "idName" | "customerName" | "bookingDate" | "deliveryDate" | "total" | "profit" | "status">("bookingDate");
+  const [sort, setSort] = useState<"csrName" | "customerName" | "bookingDate" | "deliveryDate" | "total" | "profit" | "status">("bookingDate");
   const [direction, setDirection] = useState<SortDirection>("desc");
 
   const filteredOrders = useMemo(() => {
@@ -601,6 +606,7 @@ export function OrdersTableClient({
           order.total,
           canManageStatus ? order.commissionAmount : null,
           order.status,
+          canManageStatus ? order.supplierName : null,
           canManageStatus ? order.processedByName : null,
         ),
       )
@@ -614,9 +620,7 @@ export function OrdersTableClient({
         const leftValue =
           sort === "csrName"
             ? left.csrName
-            : sort === "idName"
-              ? left.idName
-              : sort === "customerName"
+            : sort === "customerName"
                 ? left.customerName
                 : sort === "bookingDate"
                   ? left.bookingDate
@@ -626,9 +630,7 @@ export function OrdersTableClient({
         const rightValue =
           sort === "csrName"
             ? right.csrName
-            : sort === "idName"
-              ? right.idName
-              : sort === "customerName"
+            : sort === "customerName"
                 ? right.customerName
                 : sort === "bookingDate"
                   ? right.bookingDate
@@ -669,11 +671,11 @@ export function OrdersTableClient({
                 <th className="w-[9%] pb-3 pr-3 font-medium"><SortButton label="Booking" active={sort === "bookingDate"} direction={direction} onClick={() => toggleSort("bookingDate")} /></th>
                 <th className="w-[9%] pb-3 pr-3 font-medium"><SortButton label="Delivery" active={sort === "deliveryDate"} direction={direction} onClick={() => toggleSort("deliveryDate")} /></th>
                 <th className="w-[14%] pb-3 pr-3 font-medium"><SortButton label="CSR" active={sort === "csrName"} direction={direction} onClick={() => toggleSort("csrName")} /></th>
-                <th className="w-[12%] pb-3 pr-3 font-medium"><SortButton label="ID Name" active={sort === "idName"} direction={direction} onClick={() => toggleSort("idName")} /></th>
                 <th className="w-[20%] pb-3 pr-3 font-medium"><SortButton label="Customer" active={sort === "customerName"} direction={direction} onClick={() => toggleSort("customerName")} /></th>
                 <th className="w-[9%] pb-3 pr-3 font-medium">Postcode</th>
                 <th className="w-[10%] pb-3 pr-3 font-medium"><SortButton label="Total" active={sort === "total"} direction={direction} onClick={() => toggleSort("total")} /></th>
                 {canManageStatus ? <th className="w-[10%] pb-3 pr-3 font-medium"><SortButton label="Profit" active={sort === "profit"} direction={direction} onClick={() => toggleSort("profit")} /></th> : null}
+                {canManageStatus ? <th className="w-[12%] pb-3 pr-3 font-medium">Supplier</th> : null}
                 <th className="w-[12%] pb-3 pr-3 font-medium"><SortButton label="Status" active={sort === "status"} direction={direction} onClick={() => toggleSort("status")} /></th>
                 {canManageStatus ? <th className="w-[12%] pb-3 pr-3 font-medium">Processed By</th> : null}
                 <th className="w-[10%] pb-3 pr-3 font-medium">Created</th>
@@ -707,7 +709,6 @@ export function OrdersTableClient({
                   <td className="whitespace-nowrap py-3 pr-3 text-slate-600">{formatDateDDMMYY(order.bookingDate)}</td>
                   <td className="whitespace-nowrap py-3 pr-3 text-slate-600">{formatDateDDMMYY(order.deliveryDate)}</td>
                   <td className="py-3 pr-3 font-medium text-slate-900">{order.csrName}</td>
-                  <td className="py-3 pr-3 text-slate-600">{order.idName}</td>
                   <td className="py-3 pr-3 text-slate-600">
                     <div>
                       <p className="break-words font-medium text-slate-900">{order.customerName}</p>
@@ -724,6 +725,25 @@ export function OrdersTableClient({
                         : order.status === "delivered"
                           ? "Profit not added"
                           : "—"}
+                    </td>
+                  ) : null}
+                  {canManageStatus ? (
+                    <td className="py-3 pr-3" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                      <form action={updateOrderSupplierAction} className="inline-flex items-center gap-2">
+                        <input type="hidden" name="orderId" value={order.id} />
+                        <select
+                          key={order.supplierId ?? ""}
+                          name="supplierId"
+                          defaultValue={order.supplierId ?? ""}
+                          aria-label={`Supplier for order ${order.id}`}
+                          onChange={(event) => event.currentTarget.form?.requestSubmit()}
+                          className="w-full min-w-[140px] rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-900 outline-none transition hover:border-slate-300 focus:border-amber-400"
+                        >
+                          <option value="">Not set</option>
+                          {suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                        </select>
+                        <InlinePendingState pendingLabel="Saving..." />
+                      </form>
                     </td>
                   ) : null}
                   <td className="py-3 pr-3">

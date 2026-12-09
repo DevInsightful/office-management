@@ -23,6 +23,7 @@ export function OrderOverviewFilters({
   currencyCode,
   canManageStatus,
   processors = [],
+  suppliers = [],
   today,
   yesterday,
   tomorrow,
@@ -33,6 +34,7 @@ export function OrderOverviewFilters({
   currencyCode: string;
   canManageStatus: boolean;
   processors?: { id: number; name: string }[];
+  suppliers?: { id: number; name: string }[];
   today: string;
   yesterday: string;
   tomorrow: string;
@@ -60,6 +62,7 @@ export function OrderOverviewFilters({
       canManageStatus={canManageStatus}
       currencyCode={currencyCode}
       processors={processors}
+      suppliers={suppliers}
       title={
         <span className="flex w-full flex-wrap items-center justify-between gap-3">
           <span>{selected.label}</span>
