@@ -12,6 +12,7 @@ export function OrdersFiltersClient({
   initialFrom,
   initialTo,
   dateField,
+  showDateField = true,
   activeKey,
   children,
 }: {
@@ -19,6 +20,7 @@ export function OrdersFiltersClient({
   initialFrom?: string;
   initialTo?: string;
   dateField: OrdersDateField;
+  showDateField?: boolean;
   activeKey: string;
   children: ReactNode;
 }) {
@@ -28,7 +30,7 @@ export function OrdersFiltersClient({
         initialPreset={initialPreset}
         initialFrom={initialFrom}
         initialTo={initialTo}
-        extraFilter={<OrdersDateFieldFilter value={dateField} />}
+        extraFilter={showDateField ? <OrdersDateFieldFilter value={dateField} /> : undefined}
       />
       <OrdersFilterResults>{children}</OrdersFilterResults>
     </OrdersFilterNavigation>

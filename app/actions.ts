@@ -1096,6 +1096,39 @@ export async function updateOrderStatusAction(formData: FormData) {
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/cancelled-followups");
+}
+
+export async function saveCancelledOrderFollowupAction(formData: FormData) {
+  await requireAdmin();
+
+  const orderId = cleanNumber(formData.get("orderId"));
+  const status = cleanText(formData.get("followUpStatus"));
+  const nextDate = cleanText(formData.get("nextFollowUpDate"));
+  const note = cleanText(formData.get("followUpNote"));
+  const allowedStatuses = ["not_contacted", "message_sent", "replied", "follow_up_today", "resolved", "not_interested"];
+  if (!orderId || !allowedStatuses.includes(status) || (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate))) return;
+
+  await ensureDb();
+  await sql`
+    insert into order_followups (order_id, follow_up_status, next_follow_up_date, last_contacted_at, note, updated_at)
+    select id, ${status}, ${nextDate || null}::date,
+      case when ${status} in ('message_sent', 'replied') then now() else null end,
+      ${note}, now()
+    from orders where id = ${orderId} and status = 'cancelled'
+    on conflict (order_id) do update set
+      follow_up_status = excluded.follow_up_status,
+      next_follow_up_date = excluded.next_follow_up_date,
+      last_contacted_at = case when excluded.follow_up_status in ('message_sent', 'replied') then now() else order_followups.last_contacted_at end,
+      note = excluded.note,
+      updated_at = now()
+  `;
+  await sql`
+    insert into order_followup_history (order_id, follow_up_status, next_follow_up_date, note)
+    select order_id, follow_up_status, next_follow_up_date, note from order_followups where order_id = ${orderId}
+  `;
+  revalidatePath("/dashboard/orders");
+  revalidatePath("/dashboard/cancelled-followups");
 }
 
 export async function createSupplierAction(formData: FormData) {

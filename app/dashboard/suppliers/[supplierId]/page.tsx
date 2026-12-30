@@ -3,11 +3,14 @@ import { notFound } from "next/navigation";
 
 import { ActionLink, MetricCard, PageIntro, Panel, currency } from "@/app/ui";
 import { SupplierCommissionCopyButton } from "@/app/dashboard/supplier-commission-copy-button";
+import { OrdersFiltersClient } from "@/app/dashboard/orders-filters-client";
 import { requireAdmin } from "@/lib/auth";
 import { ensureDb, sql } from "@/lib/db";
 import { formatDateDDMMYY } from "@/lib/date-format";
 import { getCurrencySetting } from "@/lib/settings";
 import { getSupplierSummaries } from "@/lib/suppliers";
+import { getQuickDateRange, isValidDateRange, type QuickDatePreset } from "@/lib/quick-date-range";
+import { getOrdersFilterKey } from "@/lib/orders-filter-key";
 
 type SupplierOrder = {
   id: number;
@@ -24,21 +27,30 @@ type SupplierOrder = {
 };
 
 export default async function SupplierDetailsPage({
-  params,
+  params, searchParams,
 }: {
   params: Promise<{ supplierId: string }>;
+  searchParams: Promise<{ period?: string; from?: string; to?: string }>;
 }) {
   await requireAdmin();
   await ensureDb();
 
   const supplierId = Number((await params).supplierId);
   if (!Number.isInteger(supplierId) || supplierId <= 0) notFound();
+  const queryParams = await searchParams;
+  const presets: QuickDatePreset[] = ["today", "this-week", "this-month", "last-month", "this-quarter", "this-year", "ytd", "all", "custom"];
+  const requestedPreset = presets.includes(queryParams.period as QuickDatePreset) ? queryParams.period as QuickDatePreset : "this-month";
+  const presetRange = requestedPreset === "custom" ? { from: queryParams.from ?? "", to: queryParams.to ?? "" } : requestedPreset === "all" ? undefined : getQuickDateRange(requestedPreset);
+  const dateRange = presetRange && isValidDateRange(presetRange.from, presetRange.to) ? presetRange : undefined;
 
   const ordersQuery: Promise<SupplierOrder[]> = sql`
     select id, customer_name, delivery_date::text, total::text, profit::text, profit_received, vendor_name, note, status, postcode, order_details
     from orders
     where supplier_id = ${supplierId}
-    order by delivery_date desc, id desc
+      and (
+        ${!dateRange}
+        or booking_date between ${dateRange?.from ?? "1900-01-01"}::date and ${dateRange?.to ?? "2999-12-31"}::date
+      )
   `;
   const [summaries, currencyCode, orders] = await Promise.all([
     getSupplierSummaries(),
@@ -74,9 +86,10 @@ export default async function SupplierDetailsPage({
         <MetricCard label="Total Profit" value={currency(supplier.totalProfit, currencyCode)} tone="amber" />
       </section>
 
+      <OrdersFiltersClient initialPreset={requestedPreset} initialFrom={queryParams.from} initialTo={queryParams.to} dateField="booking" showDateField={false} activeKey={getOrdersFilterKey({ period: requestedPreset, from: queryParams.from, to: queryParams.to, dateField: "booking" })}>
       <Panel
         title="Supplier Orders"
-        subtitle="Every order assigned to this supplier, including individual value, profit, delivering vendor, and notes."
+        subtitle="Every order assigned to this supplier, including postcode, individual value, profit, and notes."
       >
         <div className="mb-4 flex justify-end">
           <SupplierCommissionCopyButton
@@ -101,7 +114,7 @@ export default async function SupplierDetailsPage({
                   <th className="pb-3 pr-4">Order</th>
                   <th className="pb-3 pr-4">Customer</th>
                   <th className="pb-3 pr-4">Delivery</th>
-                  <th className="pb-3 pr-4">Vendor</th>
+                  <th className="pb-3 pr-4">Postcode</th>
                   <th className="pb-3 pr-4">Notes</th>
                   <th className="pb-3 pr-4">Status</th>
                   <th className="pb-3 pr-4">Order Value</th>
@@ -121,7 +134,7 @@ export default async function SupplierDetailsPage({
                     </td>
                     <td className="py-3 pr-4">{order.customer_name}</td>
                     <td className="py-3 pr-4">{formatDateDDMMYY(order.delivery_date)}</td>
-                    <td className="py-3 pr-4">{order.vendor_name || "-"}</td>
+                    <td className="py-3 pr-4">{order.postcode || "-"}</td>
                     <td className="py-3 pr-4 max-w-xs truncate text-slate-600" title={order.note}>
                       {order.note || "-"}
                     </td>
@@ -137,6 +150,7 @@ export default async function SupplierDetailsPage({
           </div>
         )}
       </Panel>
+      </OrdersFiltersClient>
     </div>
   );
 }

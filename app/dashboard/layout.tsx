@@ -15,6 +15,7 @@ const adminNav = [
   { href: "/dashboard/order-overview", label: "Order Overview" },
   { href: "/dashboard/pricing", label: "Pricing" },
   { href: "/dashboard/orders", label: "Orders" },
+  { href: "/dashboard/cancelled-followups", label: "Cancelled Follow-ups" },
   { href: "/dashboard/suppliers", label: "Suppliers" },
   { href: "/dashboard/finance", label: "Finance" },
   { href: "/dashboard/employees", label: "Employees" },

@@ -6,7 +6,7 @@ declare global {
   var __officeBootstrapVersion: number | undefined;
 }
 
-const DB_SCHEMA_VERSION = 14;
+const DB_SCHEMA_VERSION = 15;
 
 function getConnectionString() {
   const connectionString = process.env.DATABASE_URL;
@@ -58,9 +58,18 @@ async function runSqlQuery(strings: TemplateStringsArray, values: unknown[]) {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const sql: any = (
-  strings: TemplateStringsArray,
+  first: TemplateStringsArray | unknown,
   ...values: unknown[]
-) => runSqlQuery(strings, values);
+) => {
+  // Tagged template (sql`...`) runs a query, with DNS retries.
+  if (Array.isArray(first) && "raw" in first) {
+    return runSqlQuery(first as TemplateStringsArray, values);
+  }
+
+  // Function call (sql(array), sql(rows, ...columns)) builds a postgres.js fragment
+  // such as an IN list or a bulk insert. It must be returned as-is, not awaited.
+  return (getSqlClient() as unknown as (...args: unknown[]) => unknown)(first, ...values);
+};
 
 export async function ensureDb() {
   if (!global.__officeBootstrap || global.__officeBootstrapVersion !== DB_SCHEMA_VERSION) {
@@ -308,6 +317,28 @@ async function bootstrap() {
       updated_at timestamptz not null default now()
     );
   `;
+
+  await sql`
+    create table if not exists order_followups (
+      order_id integer primary key references orders(id) on delete cascade,
+      follow_up_status text not null default 'not_contacted' check (follow_up_status in ('not_contacted', 'message_sent', 'replied', 'follow_up_today', 'resolved', 'not_interested')),
+      next_follow_up_date date,
+      last_contacted_at timestamptz,
+      note text not null default '',
+      updated_at timestamptz not null default now()
+    )
+  `;
+  await sql`
+    create table if not exists order_followup_history (
+      id serial primary key,
+      order_id integer not null references orders(id) on delete cascade,
+      follow_up_status text not null,
+      next_follow_up_date date,
+      note text not null default '',
+      created_at timestamptz not null default now()
+    )
+  `;
+  await sql`create index if not exists order_followups_due_idx on order_followups (next_follow_up_date, follow_up_status)`;
 
   await sql`create table if not exists suppliers (
     id serial primary key,
